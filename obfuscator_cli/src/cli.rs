@@ -29,7 +29,7 @@ pub struct Cli {
     pub json: bool,
 
     /// Do not write to disk; print what would change
-    #[arg(long, default_value_t = false)]
+    #[arg(long, default_value_t = false, conflicts_with = "init")]
     pub dry_run: bool,
 
     /// Verbose logging (prints touched files/passes)
@@ -75,6 +75,14 @@ mod tests {
         let init = Cli::try_parse_from(["obfuscator_cli", "--input", "project", "--init"]).unwrap();
         assert!(init.output.is_none());
         assert!(init.init);
+        assert!(Cli::try_parse_from([
+            "obfuscator_cli",
+            "--input",
+            "project",
+            "--init",
+            "--dry-run",
+        ])
+        .is_err());
 
         let missing_output = Cli::try_parse_from(["obfuscator_cli", "--input", "project"]);
         assert!(missing_output.is_err());

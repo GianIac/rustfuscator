@@ -73,6 +73,9 @@ fn ensure_output_outside_input(input: &Path, output: &Path) -> Result<()> {
             input.display()
         );
     }
+    if input.starts_with(&output) {
+        bail!("Output directory must not contain the input project");
+    }
     Ok(())
 }
 
@@ -80,7 +83,7 @@ fn copy_full_structure(input: &Path, output: &Path) -> Result<()> {
     let options = fs_extra::dir::CopyOptions {
         copy_inside: true,
         overwrite: true,
-        content_only: false,
+        content_only: true,
         ..Default::default()
     };
     fs_extra::dir::copy(input, output, &options).with_context(|| {
@@ -253,6 +256,14 @@ mod tests {
     }
 
     #[test]
+    fn rejects_project_output_containing_input() {
+        let root = tempfile::tempdir().unwrap();
+        let input = root.path().join("input");
+        fs::create_dir(&input).unwrap();
+        assert!(ensure_output_outside_input(&input, root.path()).is_err());
+    }
+
+    #[test]
     fn accepts_sibling_project_output() {
         let root = tempfile::tempdir().unwrap();
         let input = root.path().join("input");
@@ -324,6 +335,14 @@ mod tests {
             fs::read_to_string(output.join("src/nested/lib.rs")).unwrap(),
             "pub fn demo() {}\n"
         );
+
+        fs::write(input.join("src/nested/lib.rs"), "pub fn updated() {}\n").unwrap();
+        copy_full_structure(&input, &output).unwrap();
+        assert_eq!(
+            fs::read_to_string(output.join("src/nested/lib.rs")).unwrap(),
+            "pub fn updated() {}\n"
+        );
+        assert!(!output.join("input").exists());
     }
 
     #[test]

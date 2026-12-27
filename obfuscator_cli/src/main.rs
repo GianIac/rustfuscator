@@ -36,7 +36,7 @@ fn run(args: Cli) -> Result<()> {
     if !config_path.exists() {
         bail!(
             "Missing .obfuscate.toml in input directory.\n\
-             Run `rustfuscator --init --input {}` to generate one.",
+             Run `obfuscator_cli --init --input {}` to generate one.",
             args.input.display()
         );
     }
@@ -65,7 +65,7 @@ fn run(args: Cli) -> Result<()> {
         )?;
     } else {
         println!("Running in single-file mode...");
-        if !output.exists() {
+        if !args.dry_run && !output.exists() {
             fs::create_dir_all(output)?;
         }
 
@@ -92,10 +92,11 @@ fn run(args: Cli) -> Result<()> {
             let relative = file.relative_path;
             println!("\nProcessing: {}", file_path.display());
 
+            let write_json = args.json && !args.dry_run;
             let (transformed, changed, before_opt) =
-                processor::process_file(&file_path, &relative, &config, args.json)?;
+                processor::process_file(&file_path, &relative, &config, write_json)?;
 
-            if args.json {
+            if write_json {
                 continue;
             }
 
@@ -171,7 +172,7 @@ enabled = ["println", "eprintln", "log::info", "log::warn", "log::error", "traci
 ignore_messages = ["DEBUG", "TRACE", "startup ok"]
 "#;
 
-    let path = target.join(".obfuscate.toml");
+    let path = config_path_for_input(target);
     println!("Generating config at: {}", path.display());
     fs::write(&path, default.trim_start())?;
     Ok(())
@@ -244,6 +245,16 @@ mod tests {
     }
 
     #[test]
+    fn init_for_existing_source_writes_config_next_to_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("input.rs");
+        fs::write(&input, "fn main() {}").unwrap();
+        generate_default_config(&input).unwrap();
+        assert!(dir.path().join(".obfuscate.toml").is_file());
+        assert_eq!(fs::read_to_string(input).unwrap(), "fn main() {}");
+    }
+
+    #[test]
     fn single_file_run_transforms_and_writes_selected_source() {
         let dir = tempfile::tempdir().unwrap();
         let input = dir.path().join("input.rs");
@@ -272,7 +283,7 @@ mod tests {
 
         run(args).unwrap();
 
-        assert!(!output.join("input.rs").exists());
+        assert!(!output.exists());
     }
 
     #[test]
