@@ -56,7 +56,7 @@ impl AsRef<str> for ObfStr {
 impl fmt::Display for ObfStr {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str((self.init)())
+        fmt::Display::fmt((self.init)(), f)
     }
 }
 
@@ -143,6 +143,7 @@ mod tests {
 
         assert_eq!(format!("{value}"), "hello");
         assert_eq!(format!("{value:?}"), "\"hello\"");
+        assert_eq!(format!("{value:*>8.3}"), "*****hel");
     }
 
     #[test]
