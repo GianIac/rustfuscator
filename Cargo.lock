@@ -669,7 +669,7 @@ dependencies = [
 
 [[package]]
 name = "obfuscator_cli"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "anyhow",
  "cargo_metadata",
@@ -692,7 +692,7 @@ dependencies = [
 
 [[package]]
 name = "obfuscator_derive"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "quote",
  "syn 3.0.11",
@@ -912,7 +912,7 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "rust_code_obfuscator"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "criterion",
  "obfuscator_derive",
@@ -921,7 +921,7 @@ dependencies = [
 
 [[package]]
 name = "rust_code_obfuscator_core"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "aes-gcm",
  "cryptify",
