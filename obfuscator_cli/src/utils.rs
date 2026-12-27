@@ -46,7 +46,7 @@ mod tests {
     fn reads_workspace_versions_and_reports_unknown_crates() {
         assert_eq!(
             get_local_crate_version("rust_code_obfuscator").unwrap(),
-            Some("0.3.2".to_string())
+            Some(env!("CARGO_PKG_VERSION").to_string())
         );
         assert_eq!(
             get_local_crate_version("definitely-not-a-crate").unwrap(),

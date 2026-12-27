@@ -7,8 +7,7 @@ use walkdir::WalkDir;
 
 use crate::config::ObfuscateConfig;
 use crate::file_filter::filter_rust_files;
-use crate::file_io::gather_rust_files;
-use crate::file_io::write_transformed;
+use crate::file_io::{format_rust_file, gather_rust_files, write_transformed};
 use crate::processor::process_file;
 
 pub fn process_project(
@@ -22,21 +21,16 @@ pub fn process_project(
 ) -> Result<()> {
     if dry_run {
         println!("Dry run: scanning project without copying...");
-        transform_rust_files(
-            input, config, /*format=*/ false, /*dry_run=*/ true, diff_ctx, verbose,
-        )?;
+        transform_rust_files(input, config, true, diff_ctx, verbose)?;
         return Ok(());
     }
 
     ensure_output_outside_input(input, output)?;
     copy_full_structure(input, output)?;
-    transform_rust_files(
-        output, config, format, /*dry_run=*/ false, diff_ctx, verbose,
-    )?;
+    transform_rust_files(output, config, false, diff_ctx, verbose)?;
     patch_cargo_toml(output)?;
 
     if format {
-        ensure_rustfmt_installed()?;
         format_rust_files(output)?;
     }
 
@@ -99,7 +93,6 @@ fn copy_full_structure(input: &Path, output: &Path) -> Result<()> {
 fn transform_rust_files(
     project_root: &Path,
     config: &ObfuscateConfig,
-    format: bool,
     dry_run: bool,
     diff_ctx: Option<usize>,
     verbose: bool,
@@ -149,7 +142,7 @@ fn transform_rust_files(
             }
             if !dry_run {
                 println!("Writing {}", file_path.display());
-                write_transformed(&file_path, &transformed, format)?;
+                write_transformed(&file_path, &transformed, false)?;
             }
         }
     }
@@ -186,7 +179,7 @@ fn patch_cargo_toml(project_root: &Path) -> Result<()> {
 
         // Only insert if not already present
         if !deps.contains_key("rust_code_obfuscator") {
-            deps.insert("rust_code_obfuscator", value("0.3.2"));
+            deps.insert("rust_code_obfuscator", value(env!("CARGO_PKG_VERSION")));
         }
 
         fs::write(cargo_path, doc.to_string())?;
@@ -196,33 +189,9 @@ fn patch_cargo_toml(project_root: &Path) -> Result<()> {
     Ok(())
 }
 
-fn ensure_rustfmt_installed() -> Result<()> {
-    let rustfmt_check = std::process::Command::new("rustfmt")
-        .arg("--version")
-        .output();
-
-    if rustfmt_check.is_err() {
-        bail!(
-            "`rustfmt` is not installed.\n\
-             To enable formatting, run:\n  rustup component add rustfmt"
-        );
-    }
-
-    Ok(())
-}
-
 fn format_rust_files(project_root: &Path) -> Result<()> {
-    for entry in WalkDir::new(project_root)
-        .into_iter()
-        .filter_map(Result::ok)
-        .filter(|e| e.path().extension().is_some_and(|ext| ext == "rs"))
-    {
-        let path = entry.path();
-        let result = std::process::Command::new("rustfmt").arg(path).output();
-
-        if let Err(e) = result {
-            eprintln!("Warning: Failed to format {}: {}", path.display(), e);
-        }
+    for path in gather_rust_files(project_root)? {
+        format_rust_file(&path)?;
     }
     Ok(())
 }
@@ -301,7 +270,11 @@ mod tests {
         let workspace = fs::read_to_string(root.path().join("Cargo.toml")).unwrap();
         let package = fs::read_to_string(member.join("Cargo.toml")).unwrap();
         assert!(!workspace.contains("rust_code_obfuscator"));
-        assert!(package.contains("rust_code_obfuscator = \"0.3.2\""));
+        let manifest = package.parse::<DocumentMut>().unwrap();
+        assert_eq!(
+            manifest["dependencies"]["rust_code_obfuscator"].as_str(),
+            Some(env!("CARGO_PKG_VERSION"))
+        );
         assert!(!package.contains("cryptify"));
     }
 
@@ -318,7 +291,6 @@ mod tests {
 
         let package = fs::read_to_string(root.path().join("Cargo.toml")).unwrap();
         assert!(package.contains("rust_code_obfuscator = \"0.2\""));
-        assert!(!package.contains("rust_code_obfuscator = \"0.3.2\""));
     }
 
     #[test]
@@ -378,12 +350,26 @@ mod tests {
             logging_macros: None,
         };
 
-        process_project(&input, &output, false, &config, false, Some(1), true).unwrap();
+        process_project(&input, &output, true, &config, false, Some(1), true).unwrap();
 
         let source = fs::read_to_string(output.join("src/lib.rs")).unwrap();
-        let manifest = fs::read_to_string(output.join("Cargo.toml")).unwrap();
         assert!(source.contains("obfuscate_str!(\"hidden\")"), "{source}");
-        assert!(manifest.contains("rust_code_obfuscator = \"0.3.2\""));
+
+        let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let patch = format!(
+            "patch.crates-io.rust_code_obfuscator.path={}",
+            value(workspace.to_str().unwrap())
+        );
+        let build = std::process::Command::new(env!("CARGO"))
+            .current_dir(&output)
+            .args(["build", "--offline", "--config", &patch])
+            .output()
+            .unwrap();
+        assert!(
+            build.status.success(),
+            "Generated project failed to build:\n{}",
+            String::from_utf8_lossy(&build.stderr)
+        );
     }
 
     #[test]
@@ -412,7 +398,7 @@ mod tests {
             logging_macros: None,
         };
 
-        let result = transform_rust_files(&path, &config, false, true, None, false);
+        let result = transform_rust_files(&path, &config, true, None, false);
         match result {
             Ok(_) => {}
             Err(_) => panic!("transform_rust_files fails with error"),
@@ -468,7 +454,7 @@ match x {
             logging_macros: None,
         };
 
-        let result = transform_rust_files(dir.path(), &config, false, false, None, false);
+        let result = transform_rust_files(dir.path(), &config, false, None, false);
         match result {
             Ok(_) => {}
             Err(_) => panic!("transform_rust_files fails with error"),
