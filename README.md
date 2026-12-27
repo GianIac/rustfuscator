@@ -33,19 +33,20 @@ The macro layer then performs the runtime behavior needed by the transformed sou
 
 ## Installation
 
-```bash
-cargo install rust_code_obfuscator
-```
-
-Or from a local checkout:
+Install the library from crates.io with `cargo add rust_code_obfuscator`.
+The CLI is a separate binary. Install it from a local checkout:
 
 ```bash
 git clone https://github.com/GianIac/rustfuscator
 cd rustfuscator
-cargo install --path obfuscator_cli
+cargo install --locked --path obfuscator_cli
 ```
 
 ## CLI Usage
+
+Run `obfuscator_cli --input ./src --init` first if the input directory
+does not have a `.obfuscate.toml`. For a single file, the CLI reads and
+creates the configuration next to the file.
 
 Obfuscate a single Rust file:
 
@@ -81,6 +82,11 @@ Useful review flags:
 obfuscator_cli --input ./src --output ./obf_src --dry-run --diff
 obfuscator_cli --input ./src --output ./obf_src --verbose
 ```
+
+`--dry-run` writes neither source files nor JSON, even with `--json`.
+Use `--diff` to preview changes. `--dry-run` cannot be combined with `--init`.
+For `--as-project`, use a separate output directory outside the input tree.
+Repeated runs overwrite matching files but do not remove stale files.
 
 ## Configuration
 
