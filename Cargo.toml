@@ -1,6 +1,6 @@
 [package]
 name = "rust_code_obfuscator"
-version = "0.3.2"
+version.workspace = true
 edition = "2021"
 license = "MIT"
 description = "A Rust library to easily obfuscate strings and control-flow using cryptify lib"
@@ -19,6 +19,13 @@ members = [
     "rust_code_obfuscator_core"
 ]
 
+[workspace.package]
+version = "0.3.2"
+
+[workspace.dependencies]
+rust_code_obfuscator_core = { version = "0.3.2", path = "rust_code_obfuscator_core" }
+obfuscator_derive = { version = "0.3.2", path = "obfuscator_derive" }
+
 [features]
 default = []
 secure_zeroize = [
@@ -28,8 +35,8 @@ secure_zeroize = [
 verify_literals = ["rust_code_obfuscator_core/verify_literals"]
 
 [dependencies]
-rust_code_obfuscator_core = { version = "0.3.2", path = "rust_code_obfuscator_core" }
-obfuscator_derive = { version = "0.3.2", path = "obfuscator_derive" }
+rust_code_obfuscator_core.workspace = true
+obfuscator_derive.workspace = true
 
 [dev-dependencies]
 criterion = "0.8.2"

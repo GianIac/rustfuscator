@@ -1,6 +1,6 @@
 [package]
 name = "obfuscator_derive"
-version = "0.3.2"
+version.workspace = true
 edition = "2021"
 description = "Derive macro for struct-level encryption used in rustfuscator"
 license = "MIT"

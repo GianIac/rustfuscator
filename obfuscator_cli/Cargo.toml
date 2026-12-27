@@ -1,6 +1,6 @@
 [package]
 name = "obfuscator_cli"
-version = "0.3.2"
+version.workspace = true
 edition = "2021"
 description = "Command-line source transformer for rust_code_obfuscator"
 license = "MIT"
@@ -23,7 +23,7 @@ cargo_metadata = "0.23.1"
 similar = "3.3.0"
 prettyplease = "0.3.1"
 
-rust_code_obfuscator_core = { version = "0.3.2", path = "../rust_code_obfuscator_core" }
+rust_code_obfuscator_core.workspace = true
 
 [dev-dependencies]
 proc-macro2 = "1.0.112"

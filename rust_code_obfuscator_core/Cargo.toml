@@ -1,6 +1,6 @@
 [package]
 name = "rust_code_obfuscator_core"
-version = "0.3.2"
+version.workspace = true
 edition = "2021"
 build = "src/build.rs"
 description = "Core encryption and obfuscation logic for rustfuscator"
