@@ -88,6 +88,10 @@ Use `--diff` to preview changes. `--dry-run` cannot be combined with `--init`.
 For `--as-project`, use a separate output directory outside the input tree.
 Repeated runs overwrite matching files but do not remove stale files.
 
+`--format` requires `rustfmt` (`rustup component add rustfmt`). If the
+formatter cannot start or exits unsuccessfully, the CLI exits with an error
+and identifies the affected file. Files already written are not rolled back.
+
 ## Configuration
 
 Example `.obfuscate.toml`:
@@ -185,6 +189,12 @@ cargo run --example advanced_macro_usage
 ```
 
 Other examples under `examples/` cover basic string obfuscation, control-flow injection, derive usage, and CLI transformation targets.
+
+## Local verification
+
+Run `cargo test --workspace --all-features --locked` with `rustfmt` installed.
+The project-mode test builds the generated crate with `cargo build --offline`
+against the local library, without requiring a published release.
 
 ## Benchmarks
 
