@@ -33,6 +33,8 @@ The macro layer then performs the runtime behavior needed by the transformed sou
 
 ## Installation
 
+ > Minimum supported Rust versions: **1.89** for the library and **1.97** for the CLI. See [the API documentation](https://docs.rs/rust_code_obfuscator/) for runnable examples.
+
 Install the library from crates.io with `cargo add rust_code_obfuscator`.
 The CLI is a separate binary. Install it from a local checkout:
 
@@ -46,7 +48,8 @@ cargo install --locked --path obfuscator_cli
 
 Run `obfuscator_cli --input ./src --init` first if the input directory
 does not have a `.obfuscate.toml`. For a single file, the CLI reads and
-creates the configuration next to the file.
+creates the configuration next to the file. `--init` refuses to overwrite
+an existing configuration.
 
 Obfuscate a single Rust file:
 
@@ -86,6 +89,8 @@ obfuscator_cli --input ./src --output ./obf_src --verbose
 `--dry-run` writes neither source files nor JSON, even with `--json`.
 Use `--diff` to preview changes. `--dry-run` cannot be combined with `--init`.
 For `--as-project`, use a separate output directory outside the input tree.
+Project mode skips `.git` entries and `target` directories at every depth,
+including during dry runs and formatting.
 Repeated runs overwrite matching files but do not remove stale files.
 
 `--format` requires `rustfmt` (`rustup component add rustfmt`). If the
@@ -193,6 +198,8 @@ Other examples under `examples/` cover basic string obfuscation, control-flow in
 ## Local verification
 
 Run `cargo test --workspace --all-features --locked` with `rustfmt` installed.
+This runs the documentation examples and checks invalid macro invocations
+against the expected compiler diagnostics in `tests/ui/` using `trybuild`.
 The project-mode test builds the generated crate with `cargo build --offline`
 against the local library, without requiring a published release.
 

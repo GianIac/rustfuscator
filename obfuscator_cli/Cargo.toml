@@ -1,6 +1,7 @@
 [package]
 name = "obfuscator_cli"
 version.workspace = true
+rust-version = "1.97"
 edition = "2021"
 description = "Command-line source transformer for rust_code_obfuscator"
 license = "MIT"
@@ -13,7 +14,6 @@ anyhow = "1.0.105"
 
 syn = { version = "3.0.11", features = ["full", "visit-mut"] }
 quote = "1.0.47"
-fs_extra = "1.3.0"
 toml_edit = "0.25.22"
 toml = "1.2.3"
 serde = { version = "1.0.230", features = ["derive"] }

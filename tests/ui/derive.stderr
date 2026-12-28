@@ -1,0 +1,17 @@
+error: #[derive(Obfuscate)] can only be used on structs
+ --> tests/ui/derive.rs:4:6
+  |
+4 | enum NotAStruct {
+  |      ^^^^^^^^^^
+
+error: Obfuscate derive only supports named fields
+ --> tests/ui/derive.rs:9:8
+  |
+9 | struct Tuple(String);
+  |        ^^^^^
+
+error: Obfuscate derive only supports String, bool, and integer scalar fields (field `values` has unsupported type)
+  --> tests/ui/derive.rs:13:13
+   |
+13 |     values: Vec<u8>,
+   |             ^^^^^^^

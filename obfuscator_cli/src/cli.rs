@@ -20,7 +20,7 @@ pub struct Cli {
     #[arg(long, default_value_t = false)]
     pub format: bool,
 
-    /// Generate a default .obfuscate.toml file
+    /// Generate .obfuscate.toml without overwriting an existing file
     #[arg(long, default_value_t = false)]
     pub init: bool,
 

@@ -8,8 +8,14 @@ pub fn gather_rust_files(input: &Path) -> Result<Vec<PathBuf>> {
         ensure_rust_file(input)?;
         return Ok(vec![input.to_path_buf()]);
     }
+    collect_rust_files(WalkDir::new(input))
+}
+
+pub fn collect_rust_files(
+    entries: impl IntoIterator<Item = Result<walkdir::DirEntry, walkdir::Error>>,
+) -> Result<Vec<PathBuf>> {
     let mut files = Vec::new();
-    for entry in WalkDir::new(input) {
+    for entry in entries {
         let entry = entry?;
 
         if entry.file_type().is_file() {

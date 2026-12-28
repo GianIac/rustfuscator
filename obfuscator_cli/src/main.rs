@@ -6,13 +6,13 @@ mod processor;
 mod project_mode;
 mod utils;
 
-use anyhow::{bail, Result};
+use anyhow::{bail, Context, Result};
 use clap::Parser;
 use cli::Cli;
 use config::ObfuscateConfig;
 use file_filter::filter_rust_files;
 use similar::TextDiff;
-use std::{fs, path::Path};
+use std::{fs, io::Write, path::Path};
 
 fn main() -> Result<()> {
     run(Cli::parse())
@@ -174,7 +174,13 @@ ignore_messages = ["DEBUG", "TRACE", "startup ok"]
 
     let path = config_path_for_input(target);
     println!("Generating config at: {}", path.display());
-    fs::write(&path, default.trim_start())?;
+    let mut file = fs::File::create_new(&path).with_context(|| {
+        format!(
+            "Cannot create {} without overwriting existing files",
+            path.display()
+        )
+    })?;
+    file.write_all(default.trim_start().as_bytes())?;
     Ok(())
 }
 
@@ -227,6 +233,19 @@ mod tests {
         fs::write(&input, "fn main() {}").unwrap();
         let error = run(cli(input, dir.path().join("out"))).unwrap_err();
         assert!(error.to_string().contains("Missing .obfuscate.toml"));
+    }
+
+    #[test]
+    fn init_preserves_existing_configuration() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(".obfuscate.toml");
+        fs::write(&path, "# custom settings\n").unwrap();
+        let error = generate_default_config(dir.path()).unwrap_err();
+        assert_eq!(
+            error.downcast_ref::<std::io::Error>().unwrap().kind(),
+            std::io::ErrorKind::AlreadyExists
+        );
+        assert_eq!(fs::read_to_string(path).unwrap(), "# custom settings\n");
     }
 
     #[test]
