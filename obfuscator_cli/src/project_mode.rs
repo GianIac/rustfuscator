@@ -7,8 +7,7 @@ use walkdir::WalkDir;
 
 use crate::config::ObfuscateConfig;
 use crate::file_filter::filter_rust_files;
-use crate::file_io::gather_rust_files;
-use crate::file_io::write_transformed;
+use crate::file_io::{collect_rust_files, format_rust_file, write_transformed};
 use crate::processor::process_file;
 
 pub fn process_project(
@@ -22,21 +21,16 @@ pub fn process_project(
 ) -> Result<()> {
     if dry_run {
         println!("Dry run: scanning project without copying...");
-        transform_rust_files(
-            input, config, /*format=*/ false, /*dry_run=*/ true, diff_ctx, verbose,
-        )?;
+        transform_rust_files(input, config, true, diff_ctx, verbose)?;
         return Ok(());
     }
 
     ensure_output_outside_input(input, output)?;
     copy_full_structure(input, output)?;
-    transform_rust_files(
-        output, config, format, /*dry_run=*/ false, diff_ctx, verbose,
-    )?;
+    transform_rust_files(output, config, false, diff_ctx, verbose)?;
     patch_cargo_toml(output)?;
 
     if format {
-        ensure_rustfmt_installed()?;
         format_rust_files(output)?;
     }
 
@@ -73,35 +67,48 @@ fn ensure_output_outside_input(input: &Path, output: &Path) -> Result<()> {
             input.display()
         );
     }
+    if input.starts_with(&output) {
+        bail!("Output directory must not contain the input project");
+    }
     Ok(())
 }
 
+fn project_entries(root: &Path) -> impl Iterator<Item = Result<walkdir::DirEntry, walkdir::Error>> {
+    WalkDir::new(root).into_iter().filter_entry(|entry| {
+        entry.depth() == 0
+            || (entry.file_name() != ".git"
+                && !(entry.file_name() == "target" && entry.file_type().is_dir()))
+    })
+}
+
 fn copy_full_structure(input: &Path, output: &Path) -> Result<()> {
-    let options = fs_extra::dir::CopyOptions {
-        copy_inside: true,
-        overwrite: true,
-        content_only: false,
-        ..Default::default()
-    };
-    fs_extra::dir::copy(input, output, &options).with_context(|| {
-        format!(
-            "Error copying from {} to {}",
-            input.display(),
-            output.display()
-        )
-    })?;
+    if !input.is_dir() {
+        bail!("Expected a project directory: {}", input.display());
+    }
+    for entry in project_entries(input) {
+        let entry = entry?;
+        let source = entry.path();
+        let dest = output.join(source.strip_prefix(input)?);
+        if entry.file_type().is_dir() {
+            fs::create_dir_all(&dest)?;
+        } else {
+            fs::copy(source, &dest).with_context(|| {
+                format!("Error copying {} to {}", source.display(), dest.display())
+            })?;
+        }
+    }
     Ok(())
 }
 
 fn transform_rust_files(
     project_root: &Path,
     config: &ObfuscateConfig,
-    format: bool,
     dry_run: bool,
     diff_ctx: Option<usize>,
     verbose: bool,
 ) -> Result<()> {
-    let files = filter_rust_files(gather_rust_files(project_root)?, project_root, config)?;
+    let files = collect_rust_files(project_entries(project_root))?;
+    let files = filter_rust_files(files, project_root, config)?;
     println!(
         "Found {} Rust files ({} selected, {} skipped)",
         files.selected.len() + files.skipped.len(),
@@ -146,7 +153,7 @@ fn transform_rust_files(
             }
             if !dry_run {
                 println!("Writing {}", file_path.display());
-                write_transformed(&file_path, &transformed, format)?;
+                write_transformed(&file_path, &transformed, false)?;
             }
         }
     }
@@ -154,11 +161,11 @@ fn transform_rust_files(
 }
 
 fn patch_cargo_toml(project_root: &Path) -> Result<()> {
-    for entry in WalkDir::new(project_root)
-        .into_iter()
-        .filter_map(Result::ok)
-        .filter(|e| e.file_name() == "Cargo.toml")
-    {
+    for entry in project_entries(project_root) {
+        let entry = entry?;
+        if entry.file_name() != "Cargo.toml" {
+            continue;
+        }
         let cargo_path = entry.path();
 
         let content = fs::read_to_string(cargo_path)?;
@@ -183,7 +190,7 @@ fn patch_cargo_toml(project_root: &Path) -> Result<()> {
 
         // Only insert if not already present
         if !deps.contains_key("rust_code_obfuscator") {
-            deps.insert("rust_code_obfuscator", value("0.3.2"));
+            deps.insert("rust_code_obfuscator", value(env!("CARGO_PKG_VERSION")));
         }
 
         fs::write(cargo_path, doc.to_string())?;
@@ -193,33 +200,9 @@ fn patch_cargo_toml(project_root: &Path) -> Result<()> {
     Ok(())
 }
 
-fn ensure_rustfmt_installed() -> Result<()> {
-    let rustfmt_check = std::process::Command::new("rustfmt")
-        .arg("--version")
-        .output();
-
-    if rustfmt_check.is_err() {
-        bail!(
-            "`rustfmt` is not installed.\n\
-             To enable formatting, run:\n  rustup component add rustfmt"
-        );
-    }
-
-    Ok(())
-}
-
 fn format_rust_files(project_root: &Path) -> Result<()> {
-    for entry in WalkDir::new(project_root)
-        .into_iter()
-        .filter_map(Result::ok)
-        .filter(|e| e.path().extension().is_some_and(|ext| ext == "rs"))
-    {
-        let path = entry.path();
-        let result = std::process::Command::new("rustfmt").arg(path).output();
-
-        if let Err(e) = result {
-            eprintln!("Warning: Failed to format {}: {}", path.display(), e);
-        }
+    for path in collect_rust_files(project_entries(project_root))? {
+        format_rust_file(&path)?;
     }
     Ok(())
 }
@@ -250,6 +233,14 @@ mod tests {
 
         let error = ensure_output_outside_input(input.path(), &output).unwrap_err();
         assert!(error.to_string().contains("must be outside input project"));
+    }
+
+    #[test]
+    fn rejects_project_output_containing_input() {
+        let root = tempfile::tempdir().unwrap();
+        let input = root.path().join("input");
+        fs::create_dir(&input).unwrap();
+        assert!(ensure_output_outside_input(&input, root.path()).is_err());
     }
 
     #[test]
@@ -290,7 +281,11 @@ mod tests {
         let workspace = fs::read_to_string(root.path().join("Cargo.toml")).unwrap();
         let package = fs::read_to_string(member.join("Cargo.toml")).unwrap();
         assert!(!workspace.contains("rust_code_obfuscator"));
-        assert!(package.contains("rust_code_obfuscator = \"0.3.2\""));
+        let manifest = package.parse::<DocumentMut>().unwrap();
+        assert_eq!(
+            manifest["dependencies"]["rust_code_obfuscator"].as_str(),
+            Some(env!("CARGO_PKG_VERSION"))
+        );
         assert!(!package.contains("cryptify"));
     }
 
@@ -307,7 +302,34 @@ mod tests {
 
         let package = fs::read_to_string(root.path().join("Cargo.toml")).unwrap();
         assert!(package.contains("rust_code_obfuscator = \"0.2\""));
-        assert!(!package.contains("rust_code_obfuscator = \"0.3.2\""));
+    }
+
+    #[test]
+    fn skips_git_and_build_artifacts_at_any_depth() {
+        let root = tempfile::tempdir().unwrap();
+        let input = root.path().join("input");
+        let output = root.path().join("output");
+        for excluded in [".git", "target", "member/target"] {
+            let dir = input.join(excluded);
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join("invalid.rs"), "not Rust").unwrap();
+        }
+        fs::write(input.join("member/.git"), "gitdir: elsewhere").unwrap();
+        fs::write(input.join("member/target.rs"), "fn demo() {}").unwrap();
+        fs::create_dir_all(output.join("target")).unwrap();
+        fs::write(output.join("target/Cargo.toml"), "invalid manifest").unwrap();
+
+        assert_eq!(
+            collect_rust_files(project_entries(&input)).unwrap(),
+            [input.join("member/target.rs")]
+        );
+        copy_full_structure(&input, &output).unwrap();
+        patch_cargo_toml(&output).unwrap();
+        assert!(!output.join(".git").exists());
+        assert!(!output.join("target/invalid.rs").exists());
+        assert!(!output.join("member/target").exists());
+        assert!(!output.join("member/.git").exists());
+        assert!(output.join("member/target.rs").is_file());
     }
 
     #[test]
@@ -324,6 +346,14 @@ mod tests {
             fs::read_to_string(output.join("src/nested/lib.rs")).unwrap(),
             "pub fn demo() {}\n"
         );
+
+        fs::write(input.join("src/nested/lib.rs"), "pub fn updated() {}\n").unwrap();
+        copy_full_structure(&input, &output).unwrap();
+        assert_eq!(
+            fs::read_to_string(output.join("src/nested/lib.rs")).unwrap(),
+            "pub fn updated() {}\n"
+        );
+        assert!(!output.join("input").exists());
     }
 
     #[test]
@@ -359,12 +389,26 @@ mod tests {
             logging_macros: None,
         };
 
-        process_project(&input, &output, false, &config, false, Some(1), true).unwrap();
+        process_project(&input, &output, true, &config, false, Some(1), true).unwrap();
 
         let source = fs::read_to_string(output.join("src/lib.rs")).unwrap();
-        let manifest = fs::read_to_string(output.join("Cargo.toml")).unwrap();
         assert!(source.contains("obfuscate_str!(\"hidden\")"), "{source}");
-        assert!(manifest.contains("rust_code_obfuscator = \"0.3.2\""));
+
+        let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let patch = format!(
+            "patch.crates-io.rust_code_obfuscator.path={}",
+            value(workspace.to_str().unwrap())
+        );
+        let build = std::process::Command::new(env!("CARGO"))
+            .current_dir(&output)
+            .args(["build", "--offline", "--config", &patch])
+            .output()
+            .unwrap();
+        assert!(
+            build.status.success(),
+            "Generated project failed to build:\n{}",
+            String::from_utf8_lossy(&build.stderr)
+        );
     }
 
     #[test]
@@ -393,7 +437,7 @@ mod tests {
             logging_macros: None,
         };
 
-        let result = transform_rust_files(&path, &config, false, true, None, false);
+        let result = transform_rust_files(&path, &config, true, None, false);
         match result {
             Ok(_) => {}
             Err(_) => panic!("transform_rust_files fails with error"),
@@ -449,7 +493,7 @@ match x {
             logging_macros: None,
         };
 
-        let result = transform_rust_files(dir.path(), &config, false, false, None, false);
+        let result = transform_rust_files(dir.path(), &config, false, None, false);
         match result {
             Ok(_) => {}
             Err(_) => panic!("transform_rust_files fails with error"),

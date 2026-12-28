@@ -6,13 +6,13 @@ mod processor;
 mod project_mode;
 mod utils;
 
-use anyhow::{bail, Result};
+use anyhow::{bail, Context, Result};
 use clap::Parser;
 use cli::Cli;
 use config::ObfuscateConfig;
 use file_filter::filter_rust_files;
 use similar::TextDiff;
-use std::{fs, path::Path};
+use std::{fs, io::Write, path::Path};
 
 fn main() -> Result<()> {
     run(Cli::parse())
@@ -36,7 +36,7 @@ fn run(args: Cli) -> Result<()> {
     if !config_path.exists() {
         bail!(
             "Missing .obfuscate.toml in input directory.\n\
-             Run `rustfuscator --init --input {}` to generate one.",
+             Run `obfuscator_cli --init --input {}` to generate one.",
             args.input.display()
         );
     }
@@ -65,7 +65,7 @@ fn run(args: Cli) -> Result<()> {
         )?;
     } else {
         println!("Running in single-file mode...");
-        if !output.exists() {
+        if !args.dry_run && !output.exists() {
             fs::create_dir_all(output)?;
         }
 
@@ -92,10 +92,11 @@ fn run(args: Cli) -> Result<()> {
             let relative = file.relative_path;
             println!("\nProcessing: {}", file_path.display());
 
+            let write_json = args.json && !args.dry_run;
             let (transformed, changed, before_opt) =
-                processor::process_file(&file_path, &relative, &config, args.json)?;
+                processor::process_file(&file_path, &relative, &config, write_json)?;
 
-            if args.json {
+            if write_json {
                 continue;
             }
 
@@ -171,9 +172,15 @@ enabled = ["println", "eprintln", "log::info", "log::warn", "log::error", "traci
 ignore_messages = ["DEBUG", "TRACE", "startup ok"]
 "#;
 
-    let path = target.join(".obfuscate.toml");
+    let path = config_path_for_input(target);
     println!("Generating config at: {}", path.display());
-    fs::write(&path, default.trim_start())?;
+    let mut file = fs::File::create_new(&path).with_context(|| {
+        format!(
+            "Cannot create {} without overwriting existing files",
+            path.display()
+        )
+    })?;
+    file.write_all(default.trim_start().as_bytes())?;
     Ok(())
 }
 
@@ -229,6 +236,19 @@ mod tests {
     }
 
     #[test]
+    fn init_preserves_existing_configuration() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(".obfuscate.toml");
+        fs::write(&path, "# custom settings\n").unwrap();
+        let error = generate_default_config(dir.path()).unwrap_err();
+        assert_eq!(
+            error.downcast_ref::<std::io::Error>().unwrap().kind(),
+            std::io::ErrorKind::AlreadyExists
+        );
+        assert_eq!(fs::read_to_string(path).unwrap(), "# custom settings\n");
+    }
+
+    #[test]
     fn init_creates_parseable_default_configuration() {
         let dir = tempfile::tempdir().unwrap();
         let target = dir.path().join("new-project");
@@ -241,6 +261,16 @@ mod tests {
         let parsed: ObfuscateConfig = toml::from_str(&config).unwrap();
         assert!(parsed.obfuscation.strings);
         assert!(parsed.obfuscation.control_flow);
+    }
+
+    #[test]
+    fn init_for_existing_source_writes_config_next_to_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("input.rs");
+        fs::write(&input, "fn main() {}").unwrap();
+        generate_default_config(&input).unwrap();
+        assert!(dir.path().join(".obfuscate.toml").is_file());
+        assert_eq!(fs::read_to_string(input).unwrap(), "fn main() {}");
     }
 
     #[test]
@@ -272,7 +302,7 @@ mod tests {
 
         run(args).unwrap();
 
-        assert!(!output.join("input.rs").exists());
+        assert!(!output.exists());
     }
 
     #[test]

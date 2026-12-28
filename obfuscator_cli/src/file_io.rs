@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{bail, Context, Result};
 use rust_code_obfuscator_core::errors::ObfuscatorError;
 use std::{fs, path::Path, path::PathBuf, process::Command};
 use walkdir::WalkDir;
@@ -8,8 +8,14 @@ pub fn gather_rust_files(input: &Path) -> Result<Vec<PathBuf>> {
         ensure_rust_file(input)?;
         return Ok(vec![input.to_path_buf()]);
     }
+    collect_rust_files(WalkDir::new(input))
+}
+
+pub fn collect_rust_files(
+    entries: impl IntoIterator<Item = Result<walkdir::DirEntry, walkdir::Error>>,
+) -> Result<Vec<PathBuf>> {
     let mut files = Vec::new();
-    for entry in WalkDir::new(input) {
+    for entry in entries {
         let entry = entry?;
 
         if entry.file_type().is_file() {
@@ -35,10 +41,30 @@ pub fn write_transformed(dest: &Path, content: &str, format: bool) -> Result<()>
     fs::write(dest, content)?;
 
     if format {
-        // best-effort: ignore errors (rustfmt might not be installed in CI)
-        let _ = Command::new("rustfmt").arg(dest).status();
+        format_rust_file(dest)?;
     }
 
+    Ok(())
+}
+
+pub fn format_rust_file(path: &Path) -> Result<()> {
+    let output = Command::new("rustfmt")
+        .arg(path)
+        .output()
+        .with_context(|| {
+            format!(
+                "Cannot run rustfmt for {}. Check PATH or run `rustup component add rustfmt`",
+                path.display()
+            )
+        })?;
+    if !output.status.success() {
+        bail!(
+            "rustfmt failed for {} ({}): {}",
+            path.display(),
+            output.status,
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+    }
     Ok(())
 }
 
@@ -201,6 +227,17 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn write_transformed_reports_rustfmt_failure() {
+        let dir = TempDir::new().unwrap();
+        let dest = dir.path().join("broken.rs");
+        let error = write_transformed(&dest, "fn broken( {", true).unwrap_err();
+        let message = error.to_string();
+        assert!(message.contains("rustfmt failed"), "{message}");
+        assert!(message.contains("broken.rs"), "{message}");
+        assert!(message.contains("error:"), "{message}");
     }
 
     #[test]

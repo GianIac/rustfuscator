@@ -1,28 +1,30 @@
 [package]
 name = "obfuscator_cli"
-version = "0.3.2"
+version.workspace = true
+rust-version = "1.97"
 edition = "2021"
 description = "Command-line source transformer for rust_code_obfuscator"
 license = "MIT"
 repository = "https://github.com/GianIac/rustfuscator"
 
 [dependencies]
-clap = { version = "4.6.6", features = ["derive"] }
-walkdir = "2.5.0"
-anyhow = "1.0.104"
+clap = { version = "4.6.10", features = ["derive"] }
+walkdir = "3.1.1"
+anyhow = "1.0.105"
 
-syn = { version = "3.0.3", features = ["full", "visit-mut"] }
+syn = { version = "3.0.11", features = ["full", "visit-mut"] }
 quote = "1.0.47"
-proc-macro2 = "1.0.107"
-fs_extra = "1.3.0"
-toml_edit = "0.25.13"
-toml = "1.1.4"
-serde = { version = "1.0.229", features = ["derive"] }
-globset = "0.4.20"
-serde_json = "1.0.151"
+toml_edit = "0.25.22"
+toml = "1.2.3"
+serde = { version = "1.0.230", features = ["derive"] }
+globset = "0.4.22"
+serde_json = "1.0.157"
 cargo_metadata = "0.23.1"
-similar = "3.2.0"
-prettyplease = "0.3.0"
-tempfile = "3.27.0"
+similar = "3.3.0"
+prettyplease = "0.3.1"
 
-rust_code_obfuscator_core = { version = "0.3.2", path = "../rust_code_obfuscator_core" }
+rust_code_obfuscator_core.workspace = true
+
+[dev-dependencies]
+proc-macro2 = "1.0.112"
+tempfile = "3.27.0"

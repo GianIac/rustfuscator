@@ -1,0 +1,23 @@
+error: obfuscate_str! only accepts string literals
+ --> tests/ui/literals.rs:5:13
+  |
+5 |     let _ = obfuscate_str!(text);
+  |             ^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: this error originates in the macro `obfuscate_str` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: obfuscate_string! only accepts string literals
+ --> tests/ui/literals.rs:6:13
+  |
+6 |     let _ = obfuscate_string!(text);
+  |             ^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: this error originates in the macro `obfuscate_string` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: obfuscate_num! only accepts integer literals
+ --> tests/ui/literals.rs:7:13
+  |
+7 |     let _ = obfuscate_num!(1 + 2);
+  |             ^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: this error originates in the macro `obfuscate_num` (in Nightly builds, run with -Z macro-backtrace for more info)

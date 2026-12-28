@@ -33,19 +33,23 @@ The macro layer then performs the runtime behavior needed by the transformed sou
 
 ## Installation
 
-```bash
-cargo install rust_code_obfuscator
-```
+ > Minimum supported Rust versions: **1.89** for the library and **1.97** for the CLI. See [the API documentation](https://docs.rs/rust_code_obfuscator/) for runnable examples.
 
-Or from a local checkout:
+Install the library from crates.io with `cargo add rust_code_obfuscator`.
+The CLI is a separate binary. Install it from a local checkout:
 
 ```bash
 git clone https://github.com/GianIac/rustfuscator
 cd rustfuscator
-cargo install --path obfuscator_cli
+cargo install --locked --path obfuscator_cli
 ```
 
 ## CLI Usage
+
+Run `obfuscator_cli --input ./src --init` first if the input directory
+does not have a `.obfuscate.toml`. For a single file, the CLI reads and
+creates the configuration next to the file. `--init` refuses to overwrite
+an existing configuration.
 
 Obfuscate a single Rust file:
 
@@ -81,6 +85,17 @@ Useful review flags:
 obfuscator_cli --input ./src --output ./obf_src --dry-run --diff
 obfuscator_cli --input ./src --output ./obf_src --verbose
 ```
+
+`--dry-run` writes neither source files nor JSON, even with `--json`.
+Use `--diff` to preview changes. `--dry-run` cannot be combined with `--init`.
+For `--as-project`, use a separate output directory outside the input tree.
+Project mode skips `.git` entries and `target` directories at every depth,
+including during dry runs and formatting.
+Repeated runs overwrite matching files but do not remove stale files.
+
+`--format` requires `rustfmt` (`rustup component add rustfmt`). If the
+formatter cannot start or exits unsuccessfully, the CLI exits with an error
+and identifies the affected file. Files already written are not rolled back.
 
 ## Configuration
 
@@ -126,7 +141,7 @@ Add the library:
 
 ```toml
 [dependencies]
-rust_code_obfuscator = "0.3.2"
+rust_code_obfuscator = "0.3.3"
 ```
 
 Use macros directly:
@@ -180,6 +195,14 @@ cargo run --example advanced_macro_usage
 
 Other examples under `examples/` cover basic string obfuscation, control-flow injection, derive usage, and CLI transformation targets.
 
+## Local verification
+
+Run `cargo test --workspace --all-features --locked` with `rustfmt` installed.
+This runs the documentation examples and checks invalid macro invocations
+against the expected compiler diagnostics in `tests/ui/` using `trybuild`.
+The project-mode test builds the generated crate with `cargo build --offline`
+against the local library, without requiring a published release.
+
 ## Benchmarks
 
 Benchmarks use Criterion and compare baseline code against macro-assisted code:
@@ -200,7 +223,7 @@ Benchmark results are workload-specific; use them to estimate overhead for your 
 
 ```toml
 [dependencies]
-rust_code_obfuscator = { version = "0.3.2", features = ["secure_zeroize", "verify_literals"] }
+rust_code_obfuscator = { version = "0.3.3", features = ["secure_zeroize", "verify_literals"] }
 ```
 
 - `secure_zeroize`: zeroizes supported clear values and temporary clear buffers.

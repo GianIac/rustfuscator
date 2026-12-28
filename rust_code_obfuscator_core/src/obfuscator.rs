@@ -134,6 +134,22 @@ mod tests {
     }
 
     #[test]
+    fn string_literals_preserve_empty_unicode_and_embedded_nul() {
+        assert_eq!(crate::obfuscate_str!(""), "");
+        assert_eq!(
+            crate::obfuscate_string!("caf\u{e9}\0\n\u{1f980}").into_string(),
+            "caf\u{e9}\0\n\u{1f980}"
+        );
+    }
+
+    #[test]
+    fn copied_string_handles_share_the_cached_value_across_threads() {
+        let value = crate::obfuscate_string!("shared literal");
+        let other = std::thread::spawn(move || value.as_str());
+        assert!(std::ptr::eq(value.as_str(), other.join().unwrap()));
+    }
+
+    #[test]
     fn obfuscate_num_round_trips_unsigned_integer_literals() {
         assert_eq!(crate::obfuscate_num!(0u8), 0u8);
         assert_eq!(crate::obfuscate_num!(255u8), 255u8);
