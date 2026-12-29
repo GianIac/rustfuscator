@@ -252,7 +252,7 @@ RUSTFLAGS="-C strip=debuginfo -C opt-level=z -C panic=abort" cargo build --relea
 
 ## Author Note
 
-The first commits signed by `user <user@local>` are authored by Gianfranco Iaculo.
+The first commits signed by `user <user@local>` are authored by gianiac
 
 ## License
 
